@@ -67,6 +67,11 @@ geographic grid). minsar doesn't use it.
   of insarmaps issue #222 (112,042 points before), the floor left out 133. The file's `maskVminSim`, the phase
   similarity threshold of its own mask (0.4 for OPERA's recommended mask), goes into the dataset's attributes, where
   the slider starts.
+- An HDF-EOS5 file's `displacement_type` goes into the dataset's attributes: `vertical` or `horizontal` in the
+  decompositions of an ascending and a descending dataset (PlotData's `horzvert_timeseries.py` writes it since
+  2025-12-30), for which the map's color scale and chart say `Velocity` and `Displacement` instead of `LOS Velocity`
+  and `LOS Displacement` (insarmaps issue #145). A dataset without it is line of sight: a CSV, a decomposition file
+  written before then, and any dataset ingested by an older step 1 until it is ingested again.
 - A point without a finite position stops step 1 with a message saying which row.
 
 ## Uploading a dataset: json_mbtiles2insarmaps.py
