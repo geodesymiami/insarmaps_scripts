@@ -39,7 +39,9 @@ LON_CANDIDATES = ["X_geocorr", "Longitude", "longitude", "X", "xcoord"]
 
 # The attributes that go into the dataset's area row (attribute_keys/attribute_values) and its extra_attributes.
 # maskVminSim: the phase similarity threshold of the mask minsar's dolphin2he5.py gave an OPERA DISP-S1 or dolphin
-# file (0.4 for OPERA's recommended mask), where the map's Min Phase Similarity slider starts
+# file (0.4 for OPERA's recommended mask), where the map's Min Phase Similarity slider starts. minTempCoh: the temporal
+# coherence threshold of an HDF-EOS5 file's own mask, which step 1 finds (mask_coherence_threshold), where the map's
+# Min Coherence slider starts
 NEEDED_ATTRIBUTES = frozenset({
     "prf", "first_date", "mission", "WIDTH", "X_STEP", "processing_software",
     "wavelength", "processing_type", "beam_swath", "Y_FIRST", "look_direction",
@@ -48,6 +50,7 @@ NEEDED_ATTRIBUTES = frozenset({
     "X_FIRST", "atmos_correct_method", "last_date", "first_frame", "frame", "Y_STEP", "history",
     "scene_footprint", "data_footprint", "downloadUnavcoUrl", "referencePdfUrl", "areaName", "referenceText",
     "REF_LAT", "REF_LON", "CENTER_LINE_UTC", "insarmaps_download_flag", "mintpy.subset.lalo", "maskVminSim",
+    "minTempCoh",
 })
 # hdfeos5_2json_mbtiles.py's list lacked a comma between these two, which made them one name that no attribute has,
 # so no HDF-EOS5 dataset got them (MintPy files carry unwrap_method = Unknown). An .he5 still leaves them out.
@@ -60,6 +63,15 @@ MIN_PHASE_SIMILARITY = 0.2
 # HDFEOS/GRIDS/timeseries/quality, what it is), in the point table's column order
 QUALITY_ATTRIBUTES = (("coherence", "temporalCoherence", "temporal coherence"),
                       ("phaseSimilarity", "phaseSimilarity", "phase similarity"))
+# Where an HDF-EOS5 file records the temporal coherence threshold of its own mask, if anywhere: MintPy's key, and
+# dolphin2he5.py's minTempCoh for a mask of temporal coherence alone. A MiaplPy file records none: MiaplPy masks its DS
+# file at miaplpy.timeseries.minTempCoh, which the file lacks, and the file's cfg.* copy of MintPy's key is the
+# threshold of the filtDS file's mask.
+RECORDED_MIN_TEMP_COH = ("mintpy.networkInversion.minTempCoh", "minTempCoh")
+# A mask cuts at a temporal coherence v when it keeps no cell below v and drops at most this share of the cells at or
+# above v. The coherence masks of 9 MintPy and MiaplPy files dropped 0.16% at most (cells left out for other
+# reasons); OPERA's recommended mask, which keeps a cell for its phase similarity too, dropped 6.7%.
+MAX_DROPPED_SHARE = 0.01
 
 
 # ---------------------------------------------------------------------------------------
@@ -203,12 +215,63 @@ def drop_low_phase_similarity(displacement, similarity, minimum):
     return int((values >= 2).sum())
 
 
+def hundredths_at_most(v):
+    """The largest k in 0..100 whose k / 100 is at most v when both are float32, as the map's slider compares."""
+    v32 = np.float32(v)
+    k = int(np.clip(np.floor(float(v) * 100), 0, 100))
+    while k < 100 and np.float32((k + 1) / 100) <= v32:
+        k += 1
+    while k > 0 and np.float32(k / 100) > v32:
+        k -= 1
+    return k
+
+
+def mask_coherence_threshold(attributes, coherence, mask):
+    """The temporal coherence threshold of an HDF-EOS5 file's own mask, where the map's Min Coherence slider starts
+    (insarmaps issue #246): (k, source), k in hundredths, the highest slider position that hides none of the cells the
+    mask keeps, and where it came from; or (None, why).
+
+    It is the file's recorded threshold (RECORDED_MIN_TEMP_COH) when the mask cuts there, else the lowest temporal
+    coherence the mask keeps when the mask cuts there. A mask cuts at v when it keeps no cell whose coherence is below v
+    and drops at most MAX_DROPPED_SHARE of the cells at or above v, compared in float32 as MintPy's generate_mask.py and
+    the map compare. No threshold: a mask that keeps cells for their phase similarity too (maskVminSim), and one that
+    keeps only cells of coherence 1 (a MiaplPy PS file's), which shows none."""
+    if "maskVminSim" in attributes:
+        return None, "the mask keeps cells for their phase similarity too"
+    coherence = np.asarray(coherence, dtype=np.float32)
+    known = np.isfinite(coherence)
+    kept = coherence[mask & known]
+    if kept.size == 0:
+        return None, "no cell the mask keeps has a temporal coherence"
+    lowest = kept.min()
+    candidates = []
+    for key in RECORDED_MIN_TEMP_COH:
+        try:
+            v = float(attributes[key])
+        except (KeyError, TypeError, ValueError):     # absent, or not a number (MintPy's "auto")
+            continue
+        if 0 < v <= 1:
+            candidates.append((np.float32(v), key))
+    if lowest < 1:
+        candidates.append((lowest, "the lowest temporal coherence the mask keeps, %.6f" % lowest))
+    for v, source in candidates:
+        if lowest < v:
+            continue                                  # the mask keeps cells below v
+        at_or_above = known & (coherence >= v)
+        if np.count_nonzero(at_or_above & ~mask) <= MAX_DROPPED_SHARE * np.count_nonzero(at_or_above):
+            return hundredths_at_most(v), source
+    if lowest >= 1:
+        return None, "every cell the mask keeps has a temporal coherence of 1"
+    return None, "the mask is no temporal coherence cut"
+
+
 def convert_hdfeos5(file_name, output_folder, like_csv=False, min_phase_similarity=MIN_PHASE_SIMILARITY):
     """Writes an HDF-EOS5 file's points and metadata.pickle as hdfeos5_2json_mbtiles.py did or, with like_csv, as
     hdfeos5_or_csv_2json_mbtiles.py did: each cell numbered by its flat index, and the metadata a CSV gets. Either
     way the points get the file's temporal coherence as their attribute coherence and its phase similarity as their
     attribute phaseSimilarity, when the file has them, and a cell whose phase similarity is below
-    min_phase_similarity becomes no point."""
+    min_phase_similarity becomes no point. The dataset's attribute minTempCoh is the temporal coherence threshold of
+    the file's own mask, when the points have a coherence and the mask has one (mask_coherence_threshold)."""
     attributes, dates, displacement, lats, lons = read_from_hdfeos5_file(file_name)
     layers = {name: read_quality_layer(file_name, layer, displacement.shape[1:])
               for name, layer, _ in QUALITY_ATTRIBUTES}
@@ -236,6 +299,18 @@ def convert_hdfeos5(file_name, output_folder, like_csv=False, min_phase_similari
             print("%s: kept as the points' attribute %s" % (what, name))
         else:
             print("%s: no point has a value, so the points have no %s" % (what, name))
+
+    threshold, source = None, "the points have no temporal coherence"
+    if "coherence" in kept:
+        mask = read_quality_layer(file_name, "mask", displacement.shape[1:])
+        threshold, source = (mask_coherence_threshold(attributes, layers["coherence"], mask != 0) if mask is not None
+                             else (None, "the file has no mask layer"))
+    attributes.pop("minTempCoh", None)        # a dolphin file's own goes in only as found here
+    if threshold is None:
+        print("temporal coherence threshold of the file's mask: none, %s" % source)
+    else:
+        attributes["minTempCoh"] = "%.2f" % (threshold / 100)
+        print("temporal coherence threshold of the file's mask: %s, from %s" % (attributes["minTempCoh"], source))
     del displacement, layers, present
 
     if like_csv:

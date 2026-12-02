@@ -47,6 +47,17 @@ geographic grid). minsar doesn't use it.
   `mask` is still applied, and it is mostly a temporal coherence threshold of its own (MintPy's `minTempCoh`), so the
   points' coherence starts at that threshold. An HDF-EOS5 dataset ingested by an older step 1 has no coherence until
   it is ingested again.
+- That threshold goes into the dataset's attributes as `minTempCoh`, where the map's Min Coherence slider starts
+  (insarmaps issue #246): the file's `mintpy.networkInversion.minTempCoh` (MintPy), or the `minTempCoh` that minsar's
+  `dolphin2he5.py` writes for a mask of temporal coherence alone, when the mask cuts there; else the lowest temporal
+  coherence the mask keeps, when it cuts there. MiaplPy files record no threshold: their DS mask is MiaplPy's
+  `miaplpy.timeseries.minTempCoh`, which the file lacks, and their `cfg.mintpy.networkInversion.minTempCoh` is the
+  filtDS mask's (on a Tambora Del4DS file it says 0.75, where the mask cut at 0.50). A mask cuts at v when it keeps no
+  cell below v and drops at most 1% of the cells at or above it, compared in float32 (the coherence masks of 9 MintPy
+  and MiaplPy files dropped 0.16% at most; OPERA's recommended mask 6.7%). The value is rounded down to hundredths, so
+  the slider there hides none of the points. There is none for a mask that keeps cells for their phase similarity too
+  (`maskVminSim`, as OPERA's recommended one does), one that keeps only cells of coherence 1 (MiaplPy's PS files), or
+  points without a coherence. Step 1 prints which.
 - An HDF-EOS5 file's phase similarity (`HDFEOS/GRIDS/timeseries/quality/phaseSimilarity`, which the OPERA DISP-S1 and
   dolphin files that minsar's `dolphin2he5.py` writes have) becomes the points' attribute `phaseSimilarity` the same
   way, after `coherence`; the map's Min Phase Similarity slider reads it. A cell whose phase similarity is below 0.2
