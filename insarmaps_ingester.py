@@ -250,7 +250,7 @@ def mask_coherence_threshold(attributes, coherence, mask):
             v = float(attributes[key])
         except (KeyError, TypeError, ValueError):     # absent, or not a number (MintPy's "auto")
             continue
-        if 0 < v <= 1:
+        if 0 <= v <= 1:                           # 0: no coherence threshold, so the slider starts off
             candidates.append((np.float32(v), key))
     if lowest < 1:
         candidates.append((lowest, "the lowest temporal coherence the mask keeps, %.6f" % lowest))
