@@ -44,7 +44,9 @@ LON_CANDIDATES = ["X_geocorr", "Longitude", "longitude", "X", "xcoord"]
 # Min Coherence slider starts
 NEEDED_ATTRIBUTES = frozenset({
     "prf", "first_date", "mission", "WIDTH", "X_STEP", "processing_software",
-    "wavelength", "processing_type", "beam_swath", "Y_FIRST", "look_direction",
+    # displacement_type: "vertical" or "horizontal" in the decompositions of an ascending and a descending dataset
+    # (PlotData's horzvert_timeseries.py), which the map labels without "LOS" (insarmaps issue #145); none in LOS data
+    "wavelength", "processing_type", "displacement_type", "beam_swath", "Y_FIRST", "look_direction",
     "flight_direction", "last_frame", "post_processing_method", "min_baseline_perp",
     "unwrap_method", "relative_orbit", "beam_mode", "LENGTH", "max_baseline_perp",
     "X_FIRST", "atmos_correct_method", "last_date", "first_frame", "frame", "Y_STEP", "history",
