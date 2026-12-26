@@ -93,10 +93,11 @@ ssh, with `--host 127.0.0.1`), and connects to port 5432 unless `PGPORT` names a
    order, so no rewrite is needed).
 4. It builds the dataset's recolor store (insarmaps `docs/recolor-store.md`), from which the map draws the dataset,
    from the same points (`tools/recolor_store/convert_from_points.py`), and checks it against the table. Points
-   drop out at low zooms as with tippecanoe's `-r 2.5` and base zoom 14, or base zoom 12 for a geocoded dataset;
-   `--drop-rate` and `--base-zoom` choose others. If the store can't be built or fails its check, the store is
-   removed and the upload fails; the dataset stays in the database, but the map can't show it until its store is
-   built (an upload of the dataset again, or insarmaps `tools/recolor_store/migrate.py --only AREA_ID`).
+   drop out at low zooms as with tippecanoe's `-r 2.5` and base zoom 14; a geocoded dataset gets a base zoom from 12
+   to 14, the higher the denser its points are. `--drop-rate` and `--base-zoom` choose others. If the store can't be
+   built or fails its check, the store is removed and the upload fails; the dataset stays in the database, but the map
+   can't show it until its store is built (an upload of the dataset again, or insarmaps
+   `tools/recolor_store/migrate.py --only AREA_ID`).
 
 It fails before anything changes when DIR has no points, the store folder is missing or not writable, the
 insarmaps tools are not there, or the store wouldn't leave `--recolor-store-min-free-gb` (20) free (the store of a
