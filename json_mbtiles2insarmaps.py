@@ -365,8 +365,8 @@ def build_parser():
     parser.add_argument("--drop-rate", type=drop_rate_value,
         help="how fast points drop out below the base zoom, as tippecanoe's -r (default 2.5; 1 drops none)")
     parser.add_argument("--base-zoom", type=base_zoom_value,
-        help="the zoom from which the map shows every point, as tippecanoe's -B (default 12 for a geocoded "
-             "dataset, else 14)")
+        help="the zoom from which the map shows every point, as tippecanoe's -B (default 14, or 12 to 14 for "
+             "a geocoded dataset, by the density of its points)")
 
     required = parser.add_argument_group("required arguments")
     required.add_argument("-u", "--user", help="username for the insarmaps database", required=True)
